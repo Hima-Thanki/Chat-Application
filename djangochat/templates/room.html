@@ -82,18 +82,19 @@ $(document).ready(function(){
 setInterval(function(){
     $.ajax({
         type: 'GET',
-        url : "/getMessages/{{room}}/",
+        url : "{% url 'getMessages' room=room %}",
         success: function(response){
-            console.log(response);
             $("#display").empty();
-            for (var key in response.messages)
-            {
-                var temp="<div class='container darker'><b>"+response.messages[key].user+"</b><p>"+response.messages[key].value+"</p><span class='time-left'>"+response.messages[key].date+"</span></div>";
-                $("#display").append(temp);
-            }
+            $.each(response.messages, function(key, message) {
+                var container = $("<div>").addClass("container darker");
+                $("<b>").text(message.user).appendTo(container);
+                $("<p>").text(message.value).appendTo(container);
+                $("<span>").addClass("time-left").text(message.date).appendTo(container);
+                $("#display").append(container);
+            });
         },
-        error: function(response){
-            alert('An Error Occured')
+        error: function(){
+            $("#display").attr("aria-label", "Unable to load messages");
         }
     });
 },1000);
@@ -135,11 +136,11 @@ setInterval(function(){
     }
     </style>
 
-    <form id="post-form">
+    <form id="post-form" action="{% url 'send' %}" method="post">
         {% csrf_token %}
         <input type="hidden" name="username" id="username" value="{{username}}"/>
         <input type="hidden" name="room_id" id="room_id" value="{{room_details.id}}"/>
-        <input type="text" name="message" id="message" width="100px" />
+        <input type="text" name="message" id="message" maxlength="2000" required />
         <input type="submit" value="Send">
     </form>
 </div>
@@ -153,7 +154,7 @@ setInterval(function(){
 
     $.ajax({
       type:'POST',
-      url:'/send',
+      url:$(this).attr('action'),
       data:{
           username:$('#username').val(),
           room_id:$('#room_id').val(),
@@ -161,10 +162,12 @@ setInterval(function(){
         csrfmiddlewaretoken:$('input[name=csrfmiddlewaretoken]').val(),
       },
       success: function(data){
-         //alert(data)
+         document.getElementById('message').value = '';
+      },
+      error: function(){
+         alert('Message could not be sent. Please try again.');
       }
     });
-    document.getElementById('message').value = ''
   });
 </script>
 

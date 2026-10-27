@@ -1,42 +1,55 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from chat.models import Room, Message
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponseNotAllowed, JsonResponse
+from django.urls import reverse
+from urllib.parse import urlencode
+from .forms import JoinRoomForm, MessageForm
 
-# Create your views here.
 def home(request):
-    return render(request, 'home.html')
+    return render(request, "home.html", {"form": JoinRoomForm()})
 
 def room(request, room):
     username = request.GET.get('username')
-    room_details = Room.objects.get(name=room)
+    room_details = get_object_or_404(Room, name=room)
     return render(request, 'room.html', {
         'username': username,
-        'room': room,
+        'room': room_details.name,
         'room_details': room_details
     })
 
 def checkview(request):
-    room = request.POST['room_name']
-    username = request.POST['username']
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
 
-    if Room.objects.filter(name=room).exists():
-        return redirect('/'+room+'/?username='+username)
-    else:
-        new_room = Room.objects.create(name=room)
-        new_room.save()
-        return redirect('/'+room+'/?username='+username)
+    form = JoinRoomForm(request.POST)
+    if not form.is_valid():
+        return render(request, "home.html", {"form": form}, status=400)
+
+    room, _ = Room.objects.get_or_create(name=form.cleaned_data["room_name"])
+    url = reverse("room", kwargs={"room": room.name})
+    query = urlencode({"username": form.cleaned_data["username"]})
+    return redirect(f"{url}?{query}")
 
 def send(request):
-    message = request.POST['message']
-    username = request.POST['username']
-    room_id = request.POST['room_id']
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
 
-    new_message = Message.objects.create(value=message, user=username, room=room_id)
-    new_message.save()
-    return HttpResponse('Message sent successfully')
+    form = MessageForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+
+    room = get_object_or_404(Room, pk=form.cleaned_data["room_id"])
+    Message.objects.create(
+        value=form.cleaned_data["message"],
+        user=form.cleaned_data["username"],
+        room=room,
+    )
+    return JsonResponse({"status": "sent"}, status=201)
 
 def getMessages(request, room):
-    room_details = Room.objects.get(name=room)
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
 
-    messages = Message.objects.filter(room=room_details.id)
-    return JsonResponse({"messages":list(messages.values())})
+    room_details = get_object_or_404(Room, name=room)
+    messages = room_details.messages.values("id", "value", "date", "user")
+    return JsonResponse({"messages": list(messages)})

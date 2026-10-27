@@ -99,12 +99,14 @@ h1{
     }
     </style>
 
-    <form id="post-form" method="POST" action="checkview">
+    <form id="post-form" method="POST" action="{% url 'checkview' %}">
         {% csrf_token %}
         <label>Room Name</label>
-        <input type="text" name="room_name" id="room_name" width="100px" placeholder="Enter Room Name" required/>
+        {{ form.room_name }}
+        {{ form.room_name.errors }}
         <label>Username</label>
-        <input type="text" name="username" id="username" width="100px" placeholder="Enter Username" required/>
+        {{ form.username }}
+        {{ form.username.errors }}
         <input type="submit" value="Enter Room">
     </form>
 </div>
