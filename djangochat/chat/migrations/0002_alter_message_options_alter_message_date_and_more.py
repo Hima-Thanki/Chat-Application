@@ -29,12 +29,12 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='message',
             name='user',
-            field=models.CharField(max_length=80),
+            field=models.CharField(max_length=150),
         ),
         migrations.AlterField(
             model_name='message',
             name='value',
-            field=models.CharField(max_length=2000),
+            field=models.CharField(max_length=1000000),
         ),
         migrations.AlterField(
             model_name='room',

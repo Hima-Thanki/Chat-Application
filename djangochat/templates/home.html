@@ -1,118 +1,86 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-body {
-  margin: 70px auto;
-  background-image: linear-gradient(to right,yellow,violet);
-  max-width: 600px;
-  padding: 10px 20px;
-}
-
-h1{
- text-shadow: 0 0 3px #FF0000;
- font-size: 35px;
-}
-
-.container {
-  border: 2px solid #dedede;
-  background-color: #f1f1f1;
-  border-radius: 5px;
-  padding: 50px;
-  margin: 10px 0;
-}
-
-.darker {
-  border-color: #ccc;
-  background-color: #ddd;
-}
-
-.container::after {
-  content: "";
-  clear: both;
-  display: table;
-}
-
-.container img {
-  float: left;
-  max-width: 60px;
-  width: 100%;
-  margin-right: 20px;
-  border-radius: 50%;
-}
-
-.container img.right {
-  float: right;
-  margin-left: 20px;
-  margin-right:0;
-}
-
-.time-right {
-  float: right;
-  color: #aaa;
-}
-
-.time-left {
-  float: left;
-  color: #999;
-}
-</style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chat</title>
+    <style>
+        :root { color-scheme: light; font-family: system-ui, sans-serif; }
+        body { margin: 0; background: #b8c5c1; color: #172a26; }
+        main { width: min(760px, calc(100% - 32px)); margin: 48px auto; }
+        header, section, .conversation, .room { background: white; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        h1, h2, p { margin-top: 0; }
+        h1 { font-size: 1.5rem; }
+        h2 { font-size: 1.15rem; }
+        input, button { box-sizing: border-box; width: 100%; padding: 11px 12px; margin: 6px 0 12px; border: 1px solid #cbd5d2; border-radius: 7px; font: inherit; }
+        button, .button { border: 0; background: #0054a3; color: white; cursor: pointer; text-decoration: none; text-align: center; display: inline-block; padding: 11px 16px; border-radius: 7px; font: inherit; }
+        .inline { width: auto; margin: 0; }
+        .conversation, .room { display: block; color: inherit; text-decoration: none; border: 1px solid #e4e9e7; }
+        .muted { color: #53635e; }
+        ul.errorlist { color: #a32121; padding-left: 20px; }
+        @media (max-width: 520px) { main { margin: 16px auto; } header { align-items: flex-start; flex-direction: column; } }
+    </style>
 </head>
 <body>
+<main>
+{% if user.is_authenticated %}
+    <header>
+        <div>
+            <h1>Your chats</h1>
+            <p class="muted">Signed in as {{ user.email }}</p>
+        </div>
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="inline" type="submit">Sign out</button>
+        </form>
+    </header>
 
-<div align="center">
-    <h1>Django Chat Application</h1>
-</div>
+    <section>
+        <h2>Start a private chat</h2>
+        <form method="post" action="{% url 'start_conversation' %}">
+            {% csrf_token %}
+            {{ conversation_form.email.label_tag }}
+            {{ conversation_form.email }}
+            {{ conversation_form.email.errors }}
+            <button type="submit">Find chat</button>
+        </form>
+    </section>
 
-<div class="container">
-    <style>
-    input[type=text], select {
-    width: 100%;
-    padding: 12px 20px;
-    margin: 8px 0;
-    display: inline-block;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-sizing: border-box;
-    }
+    <section>
+        <h2>Private conversations</h2>
+        {% for item in conversations %}
+            <a class="conversation" href="{% url 'direct_conversation' conversation_id=item.conversation.id %}">
+                {{ item.other_user.email }}
+            </a>
+        {% empty %}
+            <p class="muted">No private conversations yet. Start one using an account email.</p>
+        {% endfor %}
+    </section>
 
-    input[type=submit] {
-    width: 100%;
-    background-color: #4CAF50;
-    color: white;
-    padding: 14px 20px;
-    margin: 8px 0;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    }
-
-    input[type=submit]:hover {
-    background-color: #45a049;
-    }
-
-    div {
-    border-radius: 5px;
-    background-color: #f2f2f2;
-    padding: 5px;
-    }
-    </style>
-
-    <form id="post-form" method="POST" action="{% url 'checkview' %}">
-        {% csrf_token %}
-        <label>Room Name</label>
-        {{ form.room_name }}
-        {{ form.room_name.errors }}
-        <label>Username</label>
-        {{ form.username }}
-        {{ form.username.errors }}
-        <input type="submit" value="Enter Room">
-    </form>
-</div>
-
-
+    <section>
+        <h2>Public group rooms</h2>
+        <form method="post" action="{% url 'checkview' %}">
+            {% csrf_token %}
+            {{ room_form.room_name.label_tag }}
+            {{ room_form.room_name }}
+            {{ room_form.room_name.errors }}
+            <button type="submit">Join or create room</button>
+        </form>
+        {% for room in rooms %}
+            <a class="room" href="{% url 'room' room=room.name %}">{{ room.name }}</a>
+        {% empty %}
+            <p class="muted">No rooms yet. Create one above to start a public group chat.</p>
+        {% endfor %}
+    </section>
+{% else %}
+    <section>
+        <h1>Chat with people you know</h1>
+        <p class="muted">Create an account to start private conversations and join public group rooms.</p>
+        <a class="button" href="{% url 'register' %}">Create account</a>
+        <a class="button" href="{% url 'login' %}">Sign in</a>
+    </section>
+{% endif %}
+</main>
 </body>
-
-
 </html>

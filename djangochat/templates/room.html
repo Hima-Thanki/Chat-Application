@@ -1,174 +1,126 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-body {
-  margin: 0 auto;
-  background-image: linear-gradient(to right,yellow,violet);
-  max-width: 800px;
-  padding: 10px 20px;
-}
-
-h1{
- text-shadow: 0 0 3px #FF0000;
-   font-size: 30px;
-   padding-left:10px;
-}
-
-.container {
-  border: 2px solid #dedede;
-  background-color: #f1f1f1;
-  border-radius: 5px;
-  padding: 10px;
-  margin: 5px 0;
-}
-
-.darker {
-  border-color: #ccc;
-  background-color: #ddd;
-}
-
-.container::after {
-  content: "";
-  clear: both;
-  display: table;
-}
-
-.container img {
-  float: left;
-  max-width: 60px;
-  width: 100%;
-  margin-right: 20px;
-  border-radius: 50%;
-}
-
-.container img.right {
-  float: right;
-  margin-left: 20px;
-  margin-right:0;
-}
-
-.time-right {
-  float: right;
-  color: #aaa;
-}
-
-.time-left {
-  float: left;
-  color: #999;
-}
-</style>
-<script   src="https://code.jquery.com/jquery-3.1.1.min.js"   integrity="sha256-hVVnYaiADRTO2PzUGmuLJr8BLUSjGIZsDYGmIJLv2b8="   crossorigin="anonymous"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if conversation %}{{ recipient.email }}{% else %}{{ room }}{% endif %} - Chat</title>
+    <style>
+        :root { color-scheme: light; font-family: system-ui, sans-serif; }
+        body { margin: 0; background: #b8c5c1; color: #172a26; }
+        main { width: min(800px, calc(100% - 24px)); margin: 20px auto; }
+        header, #display, form { background: white; border-radius: 10px; padding: 16px; }
+        header { margin-bottom: 12px; }
+        h1 { font-size: 1.25rem; margin: 0 0 4px; }
+        #display { height: min(65vh, 640px); min-height: 260px; overflow-y: auto; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+        .message { width: fit-content; max-width: 78%; padding: 10px 14px; background: #f0f5f3; border-radius: 16px; overflow-wrap: anywhere; box-shadow: 0 1px 2px rgb(23 42 38 / 10%); }
+        .message.incoming { align-self: flex-start; margin-right: 12%; border-bottom-left-radius: 4px; }
+        .message.outgoing { align-self: flex-end; margin-left: 12%; background: #d8f5d0; border-bottom-right-radius: 4px; }
+        .message strong { margin-right: 8px; }
+        .message time { display: block; font-size: .78rem; color: #53635e; margin-top: 5px; }
+        textarea, button { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #cbd5d2; border-radius: 7px; font: inherit; }
+        textarea { resize: vertical; min-height: 48px; }
+        button { margin-top: 8px; border: 0; background: #0054a3; color: white; cursor: pointer; }
+        #status { min-height: 1.3em; color: #7a3434; }
+        a { color: #087f68; }
+    </style>
 </head>
 <body>
-<div style="margin-bottom:10px">
-<h1>Let's Chat on {{room}}!</h1>
-</div>
-
-
-<div id="display">
-
-<!-- <div class="container darker">
-  <b>Tom</b><p>Hello Everyone, How Are You Guys Doing?</p>
-  <span class="time-left">20th, April 2021</span>
-</div> -->
-
-</div>
-
+<main>
+    <header>
+        <h1>{% if conversation %}{{ recipient.email }}{% else %}Public room: {{ room }}{% endif %}</h1>
+        <a href="{% url 'home' %}">Back to chats</a>
+    </header>
+    <div id="display" aria-live="polite" aria-label="Chat messages"></div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <form id="post-form"
+          data-current-username="{{ request.user.get_username }}"
+          data-messages-url="{% if conversation %}{% url 'get_direct_messages' conversation_id=conversation.id %}{% else %}{% url 'getMessages' room=room %}{% endif %}"
+          data-send-url="{% if conversation %}{% url 'send_direct_message' %}{% else %}{% url 'send' %}{% endif %}">
+        {% csrf_token %}
+        {% if conversation %}
+            <input type="hidden" name="conversation_id" value="{{ conversation.id }}">
+        {% else %}
+            <input type="hidden" name="room_id" value="{{ room_details.id }}">
+        {% endif %}
+        <label for="message">Message</label>
+        <textarea name="message" id="message" maxlength="2000" required></textarea>
+        <button type="submit">Send message</button>
+    </form>
+</main>
 <script>
-$(document).ready(function(){
+(() => {
+    const form = document.getElementById("post-form");
+    const messageInput = document.getElementById("message");
+    const display = document.getElementById("display");
+    const status = document.getElementById("status");
+    let lastMessageId = 0;
+    let polling = false;
 
-setInterval(function(){
-    $.ajax({
-        type: 'GET',
-        url : "{% url 'getMessages' room=room %}",
-        success: function(response){
-            $("#display").empty();
-            $.each(response.messages, function(key, message) {
-                var container = $("<div>").addClass("container darker");
-                $("<b>").text(message.user).appendTo(container);
-                $("<p>").text(message.value).appendTo(container);
-                $("<span>").addClass("time-left").text(message.date).appendTo(container);
-                $("#display").append(container);
+    function appendMessage(message) {
+        const item = document.createElement("article");
+        const isOwnMessage = message.user === form.dataset.currentUsername;
+        item.className = `message ${isOwnMessage ? "outgoing" : "incoming"}`;
+        const author = document.createElement("strong");
+        author.textContent = message.user;
+        const text = document.createElement("div");
+        text.textContent = message.value;
+        const time = document.createElement("time");
+        time.dateTime = message.date;
+        time.textContent = new Date(message.date).toLocaleString();
+        item.append(author, text, time);
+        display.appendChild(item);
+        display.scrollTop = display.scrollHeight;
+    }
+
+    async function pollMessages() {
+        if (polling) return;
+        polling = true;
+        try {
+            const url = new URL(form.dataset.messagesUrl, window.location.origin);
+            url.searchParams.set("after_id", String(lastMessageId));
+            const response = await fetch(url, { headers: { "Accept": "application/json" } });
+            if (!response.ok) throw new Error("Unable to load messages.");
+            const data = await response.json();
+            data.messages.forEach((message) => {
+                appendMessage(message);
+                lastMessageId = Math.max(lastMessageId, message.id);
             });
-        },
-        error: function(){
-            $("#display").attr("aria-label", "Unable to load messages");
+            status.textContent = "";
+        } catch (error) {
+            status.textContent = "Could not load messages. Reconnecting…";
+        } finally {
+            polling = false;
+            window.setTimeout(pollMessages, 1500);
+        }
+    }
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        status.textContent = "";
+        try {
+            const response = await fetch(form.dataset.sendUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: new URLSearchParams(new FormData(form))
+            });
+            if (!response.ok) throw new Error("Message could not be sent.");
+            messageInput.value = "";
+            messageInput.focus();
+            await pollMessages();
+        } catch (error) {
+            status.textContent = "Message could not be sent. Please try again.";
+        } finally {
+            button.disabled = false;
         }
     });
-},1000);
-})
+
+    pollMessages();
+})();
 </script>
-
-
-<div class="container">
-    <style>
-    input[type=text], select {
-    width: 100%;
-    padding: 12px 20px;
-    margin: 8px 0;
-    display: inline-block;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-sizing: border-box;
-    }
-
-    input[type=submit] {
-    width: 100%;
-    background-color: #4CAF50;
-    color: white;
-    padding: 14px 20px;
-    margin: 8px 0;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    }
-
-    input[type=submit]:hover {
-    background-color: #45a049;
-    }
-
-    div {
-    border-radius: 5px;
-    background-color: #f2f2f2;
-    padding:15px;
-    }
-    </style>
-
-    <form id="post-form" action="{% url 'send' %}" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="username" id="username" value="{{username}}"/>
-        <input type="hidden" name="room_id" id="room_id" value="{{room_details.id}}"/>
-        <input type="text" name="message" id="message" maxlength="2000" required />
-        <input type="submit" value="Send">
-    </form>
-</div>
-
-
 </body>
-
-<script type="text/javascript">
-  $(document).on('submit','#post-form',function(e){
-    e.preventDefault();
-
-    $.ajax({
-      type:'POST',
-      url:$(this).attr('action'),
-      data:{
-          username:$('#username').val(),
-          room_id:$('#room_id').val(),
-          message:$('#message').val(),
-        csrfmiddlewaretoken:$('input[name=csrfmiddlewaretoken]').val(),
-      },
-      success: function(data){
-         document.getElementById('message').value = '';
-      },
-      error: function(){
-         alert('Message could not be sent. Please try again.');
-      }
-    });
-  });
-</script>
-
 </html>
