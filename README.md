@@ -1,4 +1,4 @@
-# Chat App Using Django
+# Chat Application Using Django
 
 A browser-based chat application built with Django. Signed-in users can join or create public group rooms and start private one-to-one conversations with other registered users. Messages are stored in the database and updated in the browser through periodic HTTP polling.
 
